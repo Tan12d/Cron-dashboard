@@ -28,4 +28,19 @@ class RegistrationTest extends TestCase
         $this->assertAuthenticated();
         $response->assertRedirect(route('dashboard', absolute: false));
     }
+
+    public function test_registration_is_closed_after_first_user(): void
+    {
+        \App\Models\User::factory()->create();
+
+        $this->get('/register')->assertNotFound();
+        $this->post('/register', [
+            'name' => 'Second',
+            'email' => 'second@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+        ])->assertNotFound();
+
+        $this->assertSame(1, \App\Models\User::count());
+    }
 }
