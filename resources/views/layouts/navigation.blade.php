@@ -15,6 +15,10 @@
                     <x-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                         {{ __('Dashboard') }}
                     </x-nav-link>
+                    <x-nav-link :href="url('/agents')" :active="request()->is('agents*')">Agents</x-nav-link>
+                    <x-nav-link :href="url('/scripts')" :active="request()->is('scripts*')">Scripts</x-nav-link>
+                    <x-nav-link :href="url('/schedules')" :active="request()->is('schedules*')">Schedules</x-nav-link>
+                    <x-nav-link :href="url('/runs')" :active="request()->is('runs*')">Runs</x-nav-link>
                 </div>
             </div>
 
