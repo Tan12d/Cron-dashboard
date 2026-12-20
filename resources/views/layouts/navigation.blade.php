@@ -74,6 +74,10 @@
             <x-responsive-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                 {{ __('Dashboard') }}
             </x-responsive-nav-link>
+            <x-responsive-nav-link :href="url('/agents')" :active="request()->is('agents*')">Agents</x-responsive-nav-link>
+            <x-responsive-nav-link :href="url('/scripts')" :active="request()->is('scripts*')">Scripts</x-responsive-nav-link>
+            <x-responsive-nav-link :href="url('/schedules')" :active="request()->is('schedules*')">Schedules</x-responsive-nav-link>
+            <x-responsive-nav-link :href="url('/runs')" :active="request()->is('runs*')">Runs</x-responsive-nav-link>
         </div>
 
         <!-- Responsive Settings Options -->
