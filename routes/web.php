@@ -3,6 +3,7 @@
 use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AgentController;
+use App\Http\Controllers\ScriptController;
 
 Route::get('/', function () {
     return view('welcome');
@@ -18,6 +19,7 @@ Route::middleware('auth')->group(function () {
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
     Route::resource('agents', AgentController::class)->only(['index', 'create', 'store', 'destroy']);
     Route::patch('agents/{agent}/revoke', [AgentController::class, 'revoke'])->name('agents.revoke');
+    Route::resource('scripts', ScriptController::class)->except('show');
 });
 
 require __DIR__.'/auth.php';
