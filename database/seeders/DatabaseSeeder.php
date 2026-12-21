@@ -19,7 +19,7 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        $user = User::factory()->create(['name' => 'Test User', 'email' => 'text@example.com']);
+        $user = User::factory()->create(['name' => 'Test User', 'email' => 'test@example.com']);
 
         $agents = Agent::factory()->count(2)->for($user)->create();
 
