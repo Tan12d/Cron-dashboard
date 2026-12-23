@@ -15,7 +15,7 @@ class ScheduleController extends Controller
         $schedules = Schedule::whereHas('script.agent', fn ($q) => $q->where('user_id', $request->user()->id))
             ->with('script')->latest()->get();
 
-        return view('schedules.index', compact($schedules));
+        return view('schedules.index', compact('schedules'));
     }
 
     public function create(Request $request)

@@ -3,6 +3,7 @@
 use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AgentController;
+use App\Http\Controllers\RunController;
 use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\ScriptController;
 
@@ -22,6 +23,7 @@ Route::middleware('auth')->group(function () {
     Route::patch('agents/{agent}/revoke', [AgentController::class, 'revoke'])->name('agents.revoke');
     Route::resource('scripts', ScriptController::class)->except('show');
     Route::resource('schedules', ScheduleController::class)->except('show');
+    Route::resource('runs', RunController::class)->only(['index', 'show']);
 });
 
 require __DIR__.'/auth.php';
