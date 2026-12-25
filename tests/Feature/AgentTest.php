@@ -10,9 +10,8 @@ use Tests\TestCase;
 
 class AgentTest extends TestCase
 {
-    /**
-     * A basic feature test example.
-     */
+    use RefreshDatabase;
+    
     public function test_guest_is_redirected(): void 
     {
         $this->get('/agents')->assertRedirect('/login');
