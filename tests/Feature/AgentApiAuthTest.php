@@ -36,4 +36,31 @@ class AgentApiAuthTest extends TestCase
 
         $this->withToken('abc')->postJson('/api/agent/heartbeat')->assertNoContent();
     }
+
+    public function test_heartbeat_updates_last_seen_at(): void
+    {
+        $agent = Agent::factory()->create(['token_hash' => hash('sha256', 'abc')]);
+
+        $this->withToken('abc')->postJson('/api/agent/heartbeat')->assertNoContent();
+
+        $this->assertTrue($agent->fresh()->isOnline());
+    }
+
+    public function test_agent_goes_offline_after_90_seconds(): void 
+    {
+        $agent = Agent::factory()->create(['token_hash' => hash('sha256', 'abc')]);
+        $this->withToken('abc')->postJson('/api/agent/heartbeat');
+
+        $this->travel(91)->seconds();
+
+        $this->assertFalse($agent->fresh()->isOnline());
+    }
+
+    public function test_dashboard_shows_online_badge(): void
+    {
+        $agent = Agent::factory()->create(['token_hash' => hash('sha256', 'abc')]);
+        $this->withToken('abc')->postJson('/api/agent/heartbeat');
+
+        $this->actingAs($agent->user)->get('/agents')->assertSee('Online');
+    }
 }

@@ -1,7 +1,8 @@
 <?php
 
+use App\Http\Controllers\Api\AgentApiController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('agent')->prefix('agent')->group(function () {
-    Route::post('heartbeat', fn () => response()->noContent());
+    Route::post('heartbeat', [AgentApiController::class, 'heartbeat']);
 });
