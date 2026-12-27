@@ -31,6 +31,10 @@
                                 @csrf @method('DELETE')
                                 <x-danger-button>Delete</x-danger-button>
                             </form>
+                            <form method="POST" action="{{ route('scripts.run', $script) }}">
+                                @csrf
+                                <x-primary-button>Run now</x-primary-button>
+                            </form>
                         </td>
                     </tr>
                 @empty

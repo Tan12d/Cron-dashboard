@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Run;
 use App\Models\Script;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -57,6 +58,17 @@ class ScriptController extends Controller
         $script->delete();
 
         return redirect()->route('scripts.index');
+    }
+
+    public function runNow(Script $script) 
+    {
+        Gate::authorize('update', $script); // only the owner can trigger it
+
+        $run = new Run;
+        $run->script_id = $script->id; // status defaults to 'pending' in the DB
+        $run->save();
+
+        return redirect()->route('runs.show', $run)->with('status', 'Run queued.');
     }
 
     private function validated(Request $request, ?Script $script = null): array
