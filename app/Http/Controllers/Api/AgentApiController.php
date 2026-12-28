@@ -42,4 +42,47 @@ class AgentApiController extends Controller
             ])->values(),
         ]);
     }
+
+    public function report(Request $request)
+    {
+        $agent = $request->attributes->get('agent');
+
+        $data = $request->validate([
+            'run_id' => ['required', 'integer'],
+            'status' => ['required', 'in:success,failed,timeout'],
+            'exit_code' => ['nullable', 'integer'],
+            'stdout' => ['nullable', 'string'],
+            'stderr' => ['nullable', 'string'],
+        ]);
+
+        $run = Run::whereKey($data['run_id'])
+            ->whereHas('script', fn ($q) => $q->where('agent_id', $agent->id))
+            ->firstOrFail(); // 404 if it isn't this agent's run
+
+        $updated = Run::whereKey($run->id)->where('status', 'running')->update([
+            'status' => $data['status'],
+            'exit_code' => $data['exit_code'] ?? null,
+            'stdout' => self::truncate($data['stdout'] ?? null),
+            'stderr' => self::truncate($data['stderr'] ?? null),
+            'finished_at' => now(),
+            'duration_ms' => (int) $run->started_at?->diffInMilliseconds(now()),
+        ]);
+
+        abort_if($updated === 0, 409, 'Run is not running.');
+
+        $agent->forceFill(['last_seen_at' => now()])->save();
+
+        return response()->noContent();
+    }
+
+    private static function truncate(?string $text): ?string
+    {
+        $max = 60000; // TEXT column holds 65,535 bytes
+
+        if ($text === null || strlen($text) <= $max) {
+            return $text;
+        }
+
+        return "[truncated]\n".mb_strcut($text, -$max); // keep the end; mb_strcut never splits a UTF-8 char
+    }
 }

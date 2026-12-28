@@ -62,4 +62,74 @@ class JobsApiTest extends TestCase
 
         $this->withToken('abc')->getJson('/api/agent/jobs')->assertJsonCount(0, 'jobs');
     }
+
+    private function runningRunFor(Agent $agent): Run
+    {
+        $script = Script::factory()->create(['agent_id' => $agent->id]);
+
+        return Run::factory()->create([
+            'script_id' => $script->id, 'status' => 'running', 'started_at' => now(),
+            'finished_at' => null, 'exit_code' => null, 'stdout' => null,
+        ]);
+    }
+
+    public function test_owning_agent_can_report_result(): void
+    {
+        $agent = Agent::factory()->create(['token_hash' => hash('sha256', 'abc')]);
+        $run = $this->runningRunFor($agent);
+
+        $this->withToken('abc')->postJson('/api/agent/runs', [
+            'run_id' => $run->id, 'status' => 'success', 'exit_code' => 0, 'stdout' => 'done',
+        ])->assertNoContent();
+
+        $run->refresh();
+        $this->assertSame('success', $run->status);
+        $this->assertSame('done', $run->stdout);
+        $this->assertNotNull($run->finished_at);
+    }
+
+    public function test_other_agent_cannot_report(): void
+    {
+        $run = $this->runningRunFor(Agent::factory()->create());
+        Agent::factory()->create(['token_hash' => hash('sha256', 'abc')]);
+
+        $this->withToken('abc')->postJson('/api/agent/runs', ['run_id' => $run->id, 'status' => 'success'])
+            ->assertNotFound();
+
+        $this->assertSame('running', $run->fresh()->status);
+    }
+
+    public function test_run_can_only_be_reported_once(): void
+    {
+        $agent = Agent::factory()->create(['token_hash' => hash('sha256', 'abc')]);
+        $run = $this->runningRunFor($agent);
+        $body = ['run_id' => $run->id, 'status' => 'failed', 'exit_code' => 1];
+
+        $this->withToken('abc')->postJson('/api/agent/runs', $body)->assertNoContent();
+        $this->withToken('abc')->postJson('/api/agent/runs', $body)->assertStatus(409);
+    }
+
+    public function test_long_output_is_truncated_keeping_the_end(): void
+    {
+        $agent = Agent::factory()->create(['token_hash' => hash('sha256', 'abc')]);
+        $run = $this->runningRunFor($agent);
+
+        $this->withToken('abc')->postJson('/api/agent/runs', [
+            'run_id' => $run->id, 'status' => 'success', 'stdout' => str_repeat('a', 70000).'THE END',
+        ])->assertNoContent();
+
+        $stdout = $run->fresh()->stdout;
+        $this->assertStringStartsWith('[truncated]', $stdout);
+        $this->assertStringEndsWith('THE END', $stdout);
+        $this->assertLessThanOrEqual(65535, strlen($stdout));
+    }
+
+    public function test_invalid_status_is_rejected(): void
+    {
+        $agent = Agent::factory()->create(['token_hash' => hash('sha256', 'abc')]);
+        $run = $this->runningRunFor($agent);
+
+        $this->withToken('abc')->postJson('/api/agent/runs', ['run_id' => $run->id, 'status' => 'hacked'])
+            ->assertUnprocessable();
+    }
 }
