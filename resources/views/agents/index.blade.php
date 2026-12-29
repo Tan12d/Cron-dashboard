@@ -13,7 +13,7 @@
 
         <a href="{{ route('agents.create') }}" class="inline-block"><x-primary-button>New agent</x-primary-button></a>
 
-        <div class="bg-white shadow sm:rounded-lg" data-live="agents-table">
+        <div class="bg-white shadow sm:rounded-lg" data-live="agents-table" data-live-label="Agents list">
             @include('agents._table')
         </div>
     </div>

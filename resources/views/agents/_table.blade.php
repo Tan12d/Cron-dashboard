@@ -1,5 +1,5 @@
-<table class="w-full text-left">
-    <thead><tr class="border-b"><th class="p-3">Name</th><th class="p-3">Status</th><th class="p-3"></th></tr></thead>
+<table class="w-full text-left"><caption class="sr-only">Agents</caption>
+    <thead><tr class="border-b"><th scope="col" class="p-3">Name</th><th scope="col" class="p-3">Status</th><th scope="col" class="p-3"><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>
     @forelse ($agents as $agent)
         <tr class="border-b">

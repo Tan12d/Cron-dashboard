@@ -7,13 +7,13 @@
         <a href="{{ route('schedules.create') }}" class="inline-block"><x-primary-button>New schedule</x-primary-button></a>
 
         <div class="bg-white shadow sm:rounded-lg">
-            <table class="w-full text-left">
+            <table class="w-full text-left"><caption class="sr-only">Schedules</caption>
                 <thead>
                     <tr class="border-b">
-                        <th class="p-3">Script</th>
-                        <th class="p-3">When</th>
-                        <th class="p-3">Next runs</th>
-                        <th class="p-3"></th>
+                        <th scope="col" class="p-3">Script</th>
+                        <th scope="col" class="p-3">When</th>
+                        <th scope="col" class="p-3">Next runs</th>
+                        <th scope="col" class="p-3"><span class="sr-only">Actions</span></th>
                     </tr>
                 </thead>
                 <tbody>

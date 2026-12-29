@@ -1,12 +1,12 @@
-<table class="w-full text-left">
+<table class="w-full text-left"><caption class="sr-only">Runs</caption>
     <thead>
         <tr class="border-b">
-            <th class="p-3">Script</th>
-            <th class="p-3">Agent</th>
-            <th class="p-3">Status</th>
-            <th class="p-3">Started</th>
-            <th class="p-3">Duration</th>
-            <th class="p-3"></th>
+            <th scope="col" class="p-3">Script</th>
+            <th scope="col" class="p-3">Agent</th>
+            <th scope="col" class="p-3">Status</th>
+            <th scope="col" class="p-3">Started</th>
+            <th scope="col" class="p-3">Duration</th>
+            <th scope="col" class="p-3"><span class="sr-only">Actions</span></th>
         </tr>
     </thead>
     <tbody>

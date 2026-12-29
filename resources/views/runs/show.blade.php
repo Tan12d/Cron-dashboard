@@ -4,7 +4,7 @@
     </x-slot>
 
     <div class="py-12 max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-4">
-        <div class="space-y-4" @unless ($run->isFinished()) data-live="run-detail" @endunless>
+        <div class="space-y-4" @unless ($run->isFinished()) data-live="run-detail" data-live-label="Run details" @endunless>
             @include('runs._detail')
         </div>
 

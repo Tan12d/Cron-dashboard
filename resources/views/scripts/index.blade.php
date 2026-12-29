@@ -7,14 +7,14 @@
         <a href="{{ route('scripts.create') }}" class="inline-block"><x-primary-button>New script</x-primary-button></a>
 
         <div class="bg-white shadow sm:rounded-lg">
-            <table class="w-full text-left">
+            <table class="w-full text-left"><caption class="sr-only">Scripts</caption>
                 <thead>
                     <tr class="border-b">
-                        <th class="p-3">Name</th>
-                        <th class="p-3">Key</th>
-                        <th class="p-3">Agent</th>
-                        <th class="p-3">Timeout</th>
-                        <th class="p-3"></th>
+                        <th scope="col" class="p-3">Name</th>
+                        <th scope="col" class="p-3">Key</th>
+                        <th scope="col" class="p-3">Agent</th>
+                        <th scope="col" class="p-3">Timeout</th>
+                        <th scope="col" class="p-3"><span class="sr-only">Actions</span></th>
                     </tr>
                 </thead>
                 <tbody>
