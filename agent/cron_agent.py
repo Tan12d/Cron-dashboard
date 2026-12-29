@@ -43,7 +43,8 @@ def load_config(path):
     if not isinstance(scripts, dict):
         raise ConfigError("'scripts' must map script keys to file paths")
     # Paths are resolved once, here, from the local config. Keys from the server are only looked up.
-    cfg["scripts"] = {key: os.path.abspath(os.path.expanduser(p)) for key, p in scripts.items()}
+    base = os.path.dirname(os.path.abspath(path))  # relative paths are relative to the config file
+    cfg["scripts"] = {key: os.path.normpath(os.path.join(base, os.path.expanduser(p))) for key, p in scripts.items()}
     cfg["server"] = cfg["server"].rstrip("/")
     cfg["poll_seconds"] = max(5, int(cfg.get("poll_seconds", DEFAULT_POLL_SECONDS)))
     return cfg

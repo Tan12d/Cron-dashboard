@@ -101,6 +101,10 @@ class AllowlistTest(unittest.TestCase):
         for key in ["nope.sh", "../hello.py", self.script, "hello.py ", "HELLO.PY"]:
             self.assertIsNone(cron_agent.resolve_script(self.cfg, key), key)
 
+    def test_relative_path_is_relative_to_config_file(self):
+        cfg = cron_agent.load_config(write_config(self.dir.name, scripts={"hello.py": "hello.py"}))
+        self.assertEqual(os.path.abspath(self.script), cron_agent.resolve_script(cfg, "hello.py"))
+
     def test_missing_file_is_refused(self):
         os.remove(self.script)
         self.assertIsNone(cron_agent.resolve_script(self.cfg, "hello.py"))

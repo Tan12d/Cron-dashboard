@@ -1,7 +1,7 @@
 # Cron Dashboard
 
 Self-hosted dashboard for running allowlisted scripts on your machines on a cron schedule.
-A Python agent on each machine (Week 2) polls this dashboard, runs scripts and reports results.
+A Python agent on each machine polls this dashboard, runs scripts and reports results.
 
 ## Requirements
 
@@ -39,6 +39,13 @@ php artisan test
 
 Tests use the `cron_dashboard_test` database (see `phpunit.xml`).
 
+Agent tests (no server needed):
+
+```bash
+cd agent
+python -m unittest -v
+```
+
 ## How scripts work
 
 A script's **key** (e.g. `backup.sh`) is a name, not a command or a path. The dashboard only stores the key;
@@ -46,6 +53,44 @@ each agent has its own local allowlist that maps keys to real files. The agent r
 so the dashboard can never make a machine run arbitrary commands.
 
 Keys may contain only letters, digits, `.`, `_` and `-`.
+
+## Running the agent
+
+The agent is `agent/cron_agent.py`. It needs Python 3.9+ and nothing else (standard library only).
+
+1. In the dashboard, create an agent and copy its token.
+2. Copy `agent/config.example.json` to `agent/config.json` (git-ignored) and fill it in:
+
+```json
+{
+    "server": "http://127.0.0.1:8000",
+    "token": "PASTE_AGENT_TOKEN_HERE",
+    "poll_seconds": 30,
+    "scripts": {
+        "hello.py": "examples/hello.py"
+    }
+}
+```
+
+   `scripts` is the allowlist: script key → local file. Relative paths are resolved from the config file's folder.
+   The token can come from the `CRON_AGENT_TOKEN` environment variable instead.
+3. In the dashboard, add a script on that agent with the same key (`hello.py`).
+4. Start the agent: `python cron_agent.py` (or `python cron_agent.py path/to/config.json`).
+5. Click **Run now**. Within one poll the run goes pending → running → success, with its output.
+
+Each poll the agent sends a heartbeat, claims its pending runs, runs them one at a time and reports back.
+The interpreter is picked by extension: `.py` (the agent's Python), `.ps1` (PowerShell), `.bat`/`.cmd`, `.sh` (bash);
+anything else is executed directly. Scripts run in their own folder, never through a shell string.
+A script that runs past its timeout is killed (with its child processes) and reported as `timeout`.
+Output is clipped to the last 200,000 characters by the agent and stored as the last 60,000 bytes.
+
+Agent API (all need `Authorization: Bearer <token>`; a wrong or revoked token gets 401):
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/agent/heartbeat` | Mark the agent online (online = seen in the last 90 seconds) |
+| `GET /api/agent/jobs` | Claim pending runs; each run is handed out once |
+| `POST /api/agent/runs` | Report `run_id`, `status` (`success`/`failed`/`timeout`), `exit_code`, `stdout`, `stderr` |
 
 ## Agent tokens
 
