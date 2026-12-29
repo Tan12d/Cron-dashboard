@@ -5,12 +5,15 @@ Standard library only. Usage: python cron_agent.py [path/to/config.json]
 
 import json
 import os
+import signal
+import subprocess
 import sys
 import time
 import urllib.error
 import urllib.request
 
 DEFAULT_POLL_SECONDS = 30
+MAX_OUTPUT_CHARS = 200_000
 
 
 class ConfigError(Exception):
@@ -95,8 +98,57 @@ def run_job(cfg, job):
             "exit_code": None,
             "stderr": f"refused: script key '{job['script_key']}' is not in this agent's allowlist",
         }
-    # Execution arrives in the next step; until then allowlisted jobs fail clearly instead of hanging.
-    return {"run_id": job["run_id"], "status": "failed", "exit_code": None, "stderr": "runner not implemented"}
+    result = execute(build_command(path), int(job.get("timeout") or 300), cwd=os.path.dirname(path))
+    result["run_id"] = job["run_id"]
+    return result
+
+
+def build_command(path):
+    """Pick the interpreter from the file extension. Never a shell string: the path is one argument."""
+    ext = os.path.splitext(path)[1].lower()
+    if ext == ".py":
+        return [sys.executable, path]
+    if ext == ".ps1":
+        return ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path]
+    if ext in (".bat", ".cmd"):
+        return ["cmd", "/c", path]
+    if ext == ".sh":
+        return ["bash", path]
+    return [path]
+
+
+def execute(command, timeout, cwd=None):
+    """Run a command, kill its whole process tree on timeout, return status, exit code and output."""
+    kwargs = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
+    try:
+        proc = subprocess.Popen(command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, **kwargs)
+    except OSError as e:
+        return {"status": "failed", "exit_code": None, "stdout": "", "stderr": f"could not start: {e}"}
+
+    try:
+        out, err = proc.communicate(timeout=timeout)
+        status = "success" if proc.returncode == 0 else "failed"
+        exit_code = proc.returncode
+    except subprocess.TimeoutExpired:
+        kill_tree(proc)
+        out, err = proc.communicate()
+        status, exit_code = "timeout", None
+        err += f"\n[killed after {timeout}s timeout]".encode()
+
+    return {"status": status, "exit_code": exit_code, "stdout": clip(out), "stderr": clip(err)}
+
+
+def kill_tree(proc):
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+    else:
+        os.killpg(proc.pid, signal.SIGKILL)
+
+
+def clip(raw, limit=MAX_OUTPUT_CHARS):
+    """Decode output and keep only the end, so huge output can't blow the request size. The server trims further."""
+    text = raw.decode("utf-8", errors="replace")
+    return text if len(text) <= limit else "[truncated]\n" + text[-limit:]
 
 
 def report_with_retry(api, result, attempts=3, delay=2):

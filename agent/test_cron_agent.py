@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -109,6 +110,54 @@ class AllowlistTest(unittest.TestCase):
         self.assertEqual(7, result["run_id"])
         self.assertEqual("failed", result["status"])
         self.assertIn("not in this agent's allowlist", result["stderr"])
+
+
+class RunJobTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def job_for(self, code, timeout=10, name="job.py"):
+        path = os.path.join(self.dir.name, name)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(code)
+        cfg = cron_agent.load_config(write_config(self.dir.name, scripts={name: path}))
+        return cron_agent.run_job(cfg, {"run_id": 3, "script_key": name, "timeout": timeout})
+
+    def test_success_captures_stdout(self):
+        result = self.job_for("print('hi there')")
+        self.assertEqual(("success", 0), (result["status"], result["exit_code"]))
+        self.assertIn("hi there", result["stdout"])
+        self.assertEqual(3, result["run_id"])
+
+    def test_nonzero_exit_is_failed_with_stderr(self):
+        result = self.job_for("import sys; print('boom', file=sys.stderr); sys.exit(4)")
+        self.assertEqual(("failed", 4), (result["status"], result["exit_code"]))
+        self.assertIn("boom", result["stderr"])
+
+    def test_timeout_kills_the_script(self):
+        start = time.time()
+        result = self.job_for("import time; print('started', flush=True); time.sleep(30)", timeout=1)
+        self.assertEqual("timeout", result["status"])
+        self.assertIsNone(result["exit_code"])
+        self.assertIn("timeout", result["stderr"])
+        self.assertLess(time.time() - start, 15)
+
+    def test_runs_in_the_script_folder(self):
+        result = self.job_for("import os; print(os.getcwd())")
+        self.assertEqual(os.path.realpath(self.dir.name).lower(), os.path.realpath(result["stdout"].strip()).lower())
+
+    def test_huge_output_is_clipped_keeping_the_end(self):
+        result = self.job_for("print('x' * 300000 + 'END')")
+        self.assertTrue(result["stdout"].startswith("[truncated]"))
+        self.assertTrue(result["stdout"].rstrip().endswith("END"))
+        self.assertLessEqual(len(result["stdout"]), cron_agent.MAX_OUTPUT_CHARS + 20)
+
+    def test_command_never_goes_through_a_shell(self):
+        self.assertEqual(["cmd", "/c", "a b&c.bat"], cron_agent.build_command("a b&c.bat"))
+        self.assertEqual("-File", cron_agent.build_command("x.ps1")[-2])
 
 
 class PollTest(unittest.TestCase):
