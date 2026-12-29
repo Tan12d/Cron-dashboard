@@ -49,7 +49,7 @@
             </div>
         </form>
 
-        <div class="bg-white shadow sm:rounded-lg">
+        <div class="bg-white shadow sm:rounded-lg" data-live="runs-table" data-live-url="{{ request()->fullUrl() }}">
             @include('runs._table')
         </div>
 

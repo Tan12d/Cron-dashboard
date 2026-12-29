@@ -133,4 +133,33 @@ class RunTest extends TestCase
 
         $this->actingAs($run->script->agent->user)->get("/runs/{$run->id}/output/status")->assertNotFound();
     }
+
+    public function test_live_request_returns_only_the_table_with_filters_applied(): void
+    {
+        $failed = Run::factory()->create(['status' => 'failed']);
+        $ok = Run::factory()->create(['script_id' => $failed->script_id, 'status' => 'success']);
+
+        $response = $this->actingAs($failed->script->agent->user)
+            ->withHeader('X-Live', 'runs-table')
+            ->get(route('runs.index', ['status' => 'failed']));
+
+        $response->assertOk()
+            ->assertSee(route('runs.show', $failed))
+            ->assertDontSee(route('runs.show', $ok))
+            ->assertDontSee('<html', false)
+            ->assertDontSee('name="status"', false); // no filter form, just the table
+    }
+
+    public function test_index_marks_the_table_as_live(): void
+    {
+        $run = Run::factory()->create();
+
+        $this->actingAs($run->script->agent->user)->get(route('runs.index'))
+            ->assertSee('data-live="runs-table"', false);
+    }
+
+    public function test_live_request_from_guest_is_redirected_not_rendered(): void
+    {
+        $this->withHeader('X-Live', 'runs-table')->get(route('runs.index'))->assertRedirect('/login');
+    }
 }

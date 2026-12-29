@@ -35,6 +35,10 @@ class RunController extends Controller
             ->paginate(25)
             ->withQueryString();
 
+        if ($request->header('X-Live') === 'runs-table') {
+            return view('runs._table', ['runs' => $runs]); // just the table, for the live refresh
+        }
+
         return view('runs.index', [
             'runs' => $runs,
             'filters' => $filters,
