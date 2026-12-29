@@ -34,4 +34,15 @@ class AgentTest extends TestCase
         $this->actingAs(User::factory()->create())
             ->delete("/agents/{$agent->id}")->assertForbidden();
     }
+
+    public function test_live_agents_table_shows_current_status(): void
+    {
+        $agent = \App\Models\Agent::factory()->create(['last_seen_at' => now()]);
+
+        $this->actingAs($agent->user)->get('/agents')->assertSee('data-live="agents-table"', false);
+        $this->actingAs($agent->user)->withHeader('X-Live', 'agents-table')->get('/agents')
+            ->assertOk()
+            ->assertSee('Online')
+            ->assertDontSee('<html', false);
+    }
 }

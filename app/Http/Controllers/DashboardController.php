@@ -19,7 +19,9 @@ class DashboardController extends Controller
             ->groupBy('status')
             ->pluck('total', 'status');
 
-        return view('dashboard', [
+        $view = $request->header('X-Live') === 'dashboard' ? 'dashboard._content' : 'dashboard';
+
+        return view($view, [
             // every status in a fixed order, zeros included, so the row never shifts
             'counts' => collect(array_keys(Run::STATUS_COLOURS))->mapWithKeys(fn ($s) => [$s => (int) ($counts[$s] ?? 0)]),
             'failures' => $mine()->whereIn('status', ['failed', 'timeout', 'missed'])->with('script.agent')->latest()->latest('id')->limit(10)->get(),

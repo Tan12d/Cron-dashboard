@@ -162,4 +162,32 @@ class RunTest extends TestCase
     {
         $this->withHeader('X-Live', 'runs-table')->get(route('runs.index'))->assertRedirect('/login');
     }
+
+    public function test_unfinished_run_detail_is_live_and_says_keep_polling(): void
+    {
+        $run = Run::factory()->create(['status' => 'running', 'finished_at' => null]);
+        $user = $run->script->agent->user;
+
+        $this->actingAs($user)->get(route('runs.show', $run))->assertSee('data-live="run-detail"', false);
+        $this->actingAs($user)->withHeader('X-Live', 'run-detail')->get(route('runs.show', $run))
+            ->assertOk()->assertHeader('X-Live-Stop', '0')->assertDontSee('<html', false);
+    }
+
+    public function test_finished_run_detail_stops_polling(): void
+    {
+        $run = Run::factory()->create(['status' => 'success']);
+        $user = $run->script->agent->user;
+
+        $this->actingAs($user)->get(route('runs.show', $run))->assertDontSee('data-live="run-detail"', false);
+        $this->actingAs($user)->withHeader('X-Live', 'run-detail')->get(route('runs.show', $run))
+            ->assertHeader('X-Live-Stop', '1');
+    }
+
+    public function test_live_run_detail_of_another_user_is_forbidden(): void
+    {
+        $run = Run::factory()->create(['status' => 'running']);
+
+        $this->actingAs(User::factory()->create())->withHeader('X-Live', 'run-detail')
+            ->get(route('runs.show', $run))->assertForbidden();
+    }
 }

@@ -62,4 +62,14 @@ class DashboardTest extends TestCase
             ->assertDontSee(route('runs.show', $theirs))
             ->assertDontSee($theirs->script->agent->name);
     }
+
+    public function test_live_request_returns_only_the_content(): void
+    {
+        $agent = Agent::factory()->create(['name' => 'live-01', 'last_seen_at' => now()]);
+
+        $this->actingAs($agent->user)->withHeader('X-Live', 'dashboard')->get('/dashboard')
+            ->assertOk()
+            ->assertSee('live-01')
+            ->assertDontSee('<html', false);
+    }
 }

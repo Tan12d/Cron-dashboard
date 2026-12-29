@@ -28,6 +28,11 @@ class Run extends Model
         ];
     }
 
+    public function isFinished(): bool
+    {
+        return ! in_array($this->status, ['pending', 'running'], true);
+    }
+
     public function script() 
     {
         return $this->belongsTo(Script::class);

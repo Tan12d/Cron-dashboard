@@ -13,6 +13,10 @@ class AgentController extends Controller
     {
         $agents = $request->user()->agents()->latest()->get();
 
+        if ($request->header('X-Live') === 'agents-table') {
+            return view('agents._table', compact('agents'));
+        }
+
         return view('agents.index', compact('agents'));
     }
 

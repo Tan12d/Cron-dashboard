@@ -53,6 +53,11 @@ class RunController extends Controller
         Gate::authorize('view', $run);
         $run->load('script.agent', 'schedule');
 
+        if (request()->header('X-Live') === 'run-detail') {
+            // once the run has finished the page has nothing left to wait for
+            return response()->view('runs._detail', compact('run'))->header('X-Live-Stop', $run->isFinished() ? '1' : '0');
+        }
+
         return view('runs.show', compact('run'));
     }
 
