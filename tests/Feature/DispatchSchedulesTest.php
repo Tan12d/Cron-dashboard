@@ -104,4 +104,29 @@ class DispatchSchedulesTest extends TestCase
 
         $this->assertSame('2027-01-10 20:30:00', $schedule->fresh()->next_run_at->format('Y-m-d H:i:s'));
     }
+
+    public function test_downtime_gives_one_catch_up_run_not_hundreds(): void
+    {
+        // every-minute schedule, dispatcher was down for 3 hours
+        $this->travelTo(Carbon::parse('2027-01-10 05:00:20', 'UTC'));
+        $schedule = $this->scheduleDueAt('2027-01-10 02:00:00', ['cron_expression' => '* * * * *']);
+
+        $this->artisan('schedules:dispatch');
+
+        $this->assertSame(1, Run::count());
+        $this->assertSame('2027-01-10 05:01:00', $schedule->fresh()->next_run_at->format('Y-m-d H:i:s'));
+    }
+
+    public function test_dst_fall_back_dispatches_a_daily_job_once(): void
+    {
+        $this->travelTo(Carbon::parse('2027-11-07 05:30:10', 'UTC')); // 01:30 EDT, first of two 01:30s
+        $schedule = $this->scheduleDueAt('2027-11-07 05:30:00', ['cron_expression' => '30 1 * * *', 'timezone' => 'America/New_York']);
+
+        $this->artisan('schedules:dispatch');
+        $this->travelTo(Carbon::parse('2027-11-07 06:30:10', 'UTC')); // 01:30 EST, the repeat
+        $this->artisan('schedules:dispatch');
+
+        $this->assertSame(1, Run::count());
+        $this->assertSame('2027-11-08 06:30:00', $schedule->fresh()->next_run_at->format('Y-m-d H:i:s'));
+    }
 }

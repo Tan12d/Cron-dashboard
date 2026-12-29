@@ -36,7 +36,8 @@ class DispatchSchedules extends Command
     public function dispatchOne(Schedule $schedule, CarbonInterface $now): bool
     {
         $slot = $schedule->next_run_at;
-        $next = Cron::nextRuns($schedule->cron_expression, $schedule->timezone, $now)[0] ?? null;
+        // From now, not from the slot: after downtime this skips the backlog, so one catch-up run, not hundreds.
+        $next = Cron::nextAfter($schedule->cron_expression, $schedule->timezone, $now, $slot);
 
         return DB::transaction(function () use ($schedule, $slot, $next) {
             // Only the dispatcher that still sees the old slot moves it; a concurrent one updates 0 rows.
