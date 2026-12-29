@@ -2,6 +2,7 @@
     "server": "http://127.0.0.1:8000",
     "token": "PASTE_AGENT_TOKEN_HERE",
     "poll_seconds": 30,
+    "max_parallel": 2,
     "scripts": {
         "hello.py": "examples/hello.py",
         "backup.ps1": "C:/scripts/backup.ps1"

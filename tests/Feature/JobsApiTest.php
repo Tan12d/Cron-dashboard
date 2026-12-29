@@ -132,4 +132,16 @@ class JobsApiTest extends TestCase
         $this->withToken('abc')->postJson('/api/agent/runs', ['run_id' => $run->id, 'status' => 'hacked'])
             ->assertUnprocessable();
     }
+
+    public function test_limit_caps_how_many_jobs_are_claimed(): void
+    {
+        $agent = Agent::factory()->create(['token_hash' => hash('sha256', 'abc')]);
+        $script = Script::factory()->create(['agent_id' => $agent->id]);
+        $this->pendingRun($script);
+        $this->pendingRun($script);
+
+        $this->withToken('abc')->getJson('/api/agent/jobs?limit=1')->assertJsonCount(1, 'jobs');
+        $this->withToken('abc')->getJson('/api/agent/jobs?limit=0')->assertJsonCount(1, 'jobs'); // floor of 1
+        $this->assertSame(0, Run::where('status', 'pending')->count());
+    }
 }

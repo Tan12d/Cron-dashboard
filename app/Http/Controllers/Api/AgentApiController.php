@@ -26,7 +26,7 @@ class AgentApiController extends Controller
             ->where('status', 'pending')
             ->whereHas('script', fn ($q) => $q->where('agent_id', $agent->id))
             ->oldest()
-            ->limit(10)
+            ->limit(max(1, min(10, (int) $request->query('limit', 10)))) // agent asks for as many as it has free workers
             ->get();
 
         // Atomic claim: only the request whose UPDATE changes the row gets the run.

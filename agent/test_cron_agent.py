@@ -6,7 +6,8 @@ import tempfile
 import threading
 import time
 import unittest
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
 
 import cron_agent
 
@@ -41,9 +42,14 @@ class FakeDashboard(BaseHTTPRequestHandler):
             return False
         return True
 
+    limits = []
+
     def do_GET(self):
-        if self._authorised() and self.path == "/api/agent/jobs":
-            jobs, FakeDashboard.jobs = FakeDashboard.jobs, []
+        url = urlparse(self.path)
+        if self._authorised() and url.path == "/api/agent/jobs":
+            limit = int(parse_qs(url.query).get("limit", ["10"])[0])
+            FakeDashboard.limits.append(limit)
+            jobs, FakeDashboard.jobs = FakeDashboard.jobs[:limit], FakeDashboard.jobs[limit:]
             self._send(200, {"jobs": jobs})
 
     def do_POST(self):
@@ -164,10 +170,10 @@ class RunJobTest(unittest.TestCase):
         self.assertEqual("-File", cron_agent.build_command("x.ps1")[-2])
 
 
-class PollTest(unittest.TestCase):
+class FakeServerCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.server = HTTPServer(("127.0.0.1", 0), FakeDashboard)
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), FakeDashboard)
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
         cls.url = f"http://127.0.0.1:{cls.server.server_port}"
 
@@ -176,9 +182,11 @@ class PollTest(unittest.TestCase):
         cls.server.shutdown()
 
     def setUp(self):
-        FakeDashboard.jobs, FakeDashboard.reports, FakeDashboard.heartbeats = [], [], 0
+        FakeDashboard.jobs, FakeDashboard.reports, FakeDashboard.heartbeats, FakeDashboard.limits = [], [], 0, []
         self.cfg = {"server": self.url, "token": "good", "scripts": {}, "poll_seconds": 5}
 
+
+class PollTest(FakeServerCase):
     def test_poll_sends_heartbeat_and_reports_each_job(self):
         FakeDashboard.jobs = [{"run_id": 1, "script_key": "unknown.sh", "timeout": 5}]
         api = cron_agent.Api(self.url, "good")
@@ -192,6 +200,67 @@ class PollTest(unittest.TestCase):
     def test_bad_token_raises_unauthorized(self):
         with self.assertRaises(cron_agent.Unauthorized):
             cron_agent.poll_once(self.cfg, cron_agent.Api(self.url, "bad"))
+
+
+class ThreadedAgentTest(FakeServerCase):
+    """The long-running Agent: heartbeat thread plus worker pool, against the fake dashboard."""
+
+    def start_agent(self, scripts, max_parallel):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        paths = {}
+        for key, code in scripts.items():
+            paths[key] = os.path.join(self.tmp.name, key)
+            with open(paths[key], "w", encoding="utf-8") as f:
+                f.write(code)
+        cfg = {"server": self.url, "token": "good", "scripts": paths, "poll_seconds": 0.2, "max_parallel": max_parallel}
+        agent = cron_agent.Agent(cfg, cron_agent.Api(self.url, "good"))
+        thread = threading.Thread(target=agent.run, daemon=True)
+        thread.start()
+        self.addCleanup(lambda: (agent.stop(), thread.join(5)))
+        return agent
+
+    def wait_for(self, condition, seconds=10):
+        deadline = time.time() + seconds
+        while time.time() < deadline and not condition():
+            time.sleep(0.05)
+        return condition()
+
+    def test_heartbeat_continues_during_a_long_job(self):
+        FakeDashboard.jobs = [{"run_id": 1, "script_key": "slow.py", "timeout": 30}]
+        self.start_agent({"slow.py": "import time; time.sleep(2)"}, max_parallel=1)
+
+        self.assertTrue(self.wait_for(lambda: FakeDashboard.limits))  # job claimed
+        beats_at_start = FakeDashboard.heartbeats
+        time.sleep(1.2)  # the job is still running
+
+        self.assertEqual([], FakeDashboard.reports)
+        self.assertGreaterEqual(FakeDashboard.heartbeats - beats_at_start, 3)
+        self.assertTrue(self.wait_for(lambda: FakeDashboard.reports))
+        self.assertEqual("success", FakeDashboard.reports[0]["status"])
+
+    def test_claims_no_more_than_free_workers(self):
+        FakeDashboard.jobs = [{"run_id": i, "script_key": "slow.py", "timeout": 30} for i in range(1, 4)]
+        self.start_agent({"slow.py": "import time; time.sleep(1)"}, max_parallel=2)
+
+        self.assertTrue(self.wait_for(lambda: len(FakeDashboard.reports) == 3))
+        self.assertEqual(2, FakeDashboard.limits[0])
+        self.assertTrue(all(1 <= n <= 2 for n in FakeDashboard.limits))
+
+    def test_jobs_run_in_parallel(self):
+        FakeDashboard.jobs = [{"run_id": i, "script_key": "slow.py", "timeout": 30} for i in (1, 2)]
+        start = time.time()
+        self.start_agent({"slow.py": "import time; time.sleep(1.5)"}, max_parallel=2)
+
+        self.assertTrue(self.wait_for(lambda: len(FakeDashboard.reports) == 2))
+        self.assertLess(time.time() - start, 2.9)  # sequential would take 3s+
+
+    def test_bad_token_stops_the_agent(self):
+        cfg = {"server": self.url, "token": "bad", "scripts": {}, "poll_seconds": 0.2, "max_parallel": 1}
+        agent = cron_agent.Agent(cfg, cron_agent.Api(self.url, "bad"))
+
+        self.assertEqual(1, agent.run())
+        self.assertIsInstance(agent.fatal, cron_agent.Unauthorized)
 
 
 if __name__ == "__main__":
