@@ -51,4 +51,15 @@ class RunController extends Controller
 
         return view('runs.show', compact('run'));
     }
+
+    public function output(Run $run, string $stream)
+    {
+        Gate::authorize('view', $run);
+
+        return response($run->{$stream} ?? '', 200, [
+            'Content-Type' => 'text/plain; charset=utf-8',
+            'Content-Disposition' => "attachment; filename=\"run-{$run->id}-{$stream}.txt\"",
+            'X-Content-Type-Options' => 'nosniff', // script output is untrusted: never let a browser render it
+        ]);
+    }
 }

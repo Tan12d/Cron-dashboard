@@ -94,4 +94,43 @@ class RunTest extends TestCase
         $this->actingAs($run->script->agent->user)->get(route('runs.index', ['status' => 'failed']))
             ->assertSee('status=failed&amp;page=2', false);
     }
+
+    public function test_log_viewer_numbers_lines_and_links_download(): void
+    {
+        $run = Run::factory()->create(['stdout' => "first\nsecond\nthird", 'stderr' => null]);
+
+        $this->actingAs($run->script->agent->user)->get(route('runs.show', $run))
+            ->assertOk()
+            ->assertSee('3 lines')
+            ->assertSeeInOrder(['first', 'second', 'third'])
+            ->assertSee(route('runs.output', [$run, 'stdout']))
+            ->assertDontSee(route('runs.output', [$run, 'stderr']));
+    }
+
+    public function test_output_downloads_as_plain_text_attachment(): void
+    {
+        $run = Run::factory()->create(['stdout' => '<script>alert(1)</script>']);
+
+        $response = $this->actingAs($run->script->agent->user)->get(route('runs.output', [$run, 'stdout']));
+
+        $response->assertOk()
+            ->assertHeader('Content-Type', 'text/plain; charset=utf-8')
+            ->assertHeader('X-Content-Type-Options', 'nosniff')
+            ->assertDownload("run-{$run->id}-stdout.txt");
+        $this->assertSame('<script>alert(1)</script>', $response->getContent());
+    }
+
+    public function test_cannot_download_another_users_output(): void
+    {
+        $run = Run::factory()->create();
+
+        $this->actingAs(User::factory()->create())->get(route('runs.output', [$run, 'stdout']))->assertForbidden();
+    }
+
+    public function test_only_stdout_and_stderr_can_be_downloaded(): void
+    {
+        $run = Run::factory()->create();
+
+        $this->actingAs($run->script->agent->user)->get("/runs/{$run->id}/output/status")->assertNotFound();
+    }
 }

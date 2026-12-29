@@ -14,15 +14,11 @@
             <div><span class="text-gray-500">Finished (UTC)</span><br>{{ $run->finished_at ?? '—' }}</div>
         </div>
 
-        <div class="bg-white shadow sm:rounded-lg p-6">
-            <h3 class="font-semibold mb-2">stdout</h3>
-            <pre class="bg-gray-900 text-gray-100 p-4 rounded overflow-x-auto text-sm">{{ $run->stdout ?: '(empty)' }}</pre>
-        </div>
+        <x-log-view title="stdout" id="stdout" :text="$run->stdout"
+                    :download="$run->stdout ? route('runs.output', [$run, 'stdout']) : null" />
 
-        <div class="bg-white shadow sm:rounded-lg p-6">
-            <h3 class="font-semibold mb-2">stderr</h3>
-            <pre class="bg-gray-900 text-red-200 p-4 rounded overflow-x-auto text-sm">{{ $run->stderr ?: '(empty)' }}</pre>
-        </div>
+        <x-log-view title="stderr" id="stderr" :text="$run->stderr" tone="text-red-200"
+                    :download="$run->stderr ? route('runs.output', [$run, 'stderr']) : null" />
 
         <a href="{{ route('runs.index') }}" class="text-indigo-600 underline">← All runs</a>
     </div>

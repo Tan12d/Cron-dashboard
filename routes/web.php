@@ -23,6 +23,8 @@ Route::middleware('auth')->group(function () {
     Route::resource('scripts', ScriptController::class)->except('show');
     Route::resource('schedules', ScheduleController::class)->except('show');
     Route::resource('runs', RunController::class)->only(['index', 'show']);
+    Route::get('runs/{run}/output/{stream}', [RunController::class, 'output'])
+        ->whereIn('stream', ['stdout', 'stderr'])->name('runs.output');
     Route::post('scripts/{script}/run', [ScriptController::class, 'runNow'])->name('scripts.run');
 });
 
