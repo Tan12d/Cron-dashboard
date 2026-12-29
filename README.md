@@ -100,3 +100,24 @@ Revoke an agent to stop it without deleting its history.
 ## Schedules
 
 Cron expressions are evaluated in the schedule's own timezone; all times are stored in UTC.
+
+Schedules fire through Laravel's scheduler, which runs two commands every minute:
+
+- `schedules:dispatch` turns each due schedule into one pending run and moves `next_run_at` to the next slot.
+  Each slot is claimed atomically, so running it twice (or on two machines) never creates a duplicate.
+  After downtime it creates **one** catch-up run, not one per missed slot.
+  On DST fall-back a fixed-time job (e.g. 01:30) runs once, not twice; on spring-forward a time that doesn't exist
+  (02:30) runs at 03:30.
+- `runs:expire` marks a run still `running` after its script's timeout + 2 minutes as `timeout`
+  (the agent died or lost its connection). A late report for it is rejected.
+
+Start the scheduler:
+
+- While developing: `php artisan schedule:work` (keep the window open).
+- Unattended on Windows: `powershell -ExecutionPolicy Bypass -File scripts\windows\register-scheduler.ps1`
+  registers a Task Scheduler task that runs `php artisan schedule:run` every minute while you're logged in.
+  Remove it with `Unregister-ScheduledTask -TaskName CronDashboardScheduler -Confirm:$false`.
+- Linux: `* * * * * cd /path/to/app && php artisan schedule:run >> /dev/null 2>&1` in crontab.
+
+The agent sends a heartbeat from its own thread, so it stays online during long jobs, and runs up to
+`max_parallel` jobs at once (default 2).
