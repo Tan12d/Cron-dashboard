@@ -46,6 +46,22 @@ cd agent
 python -m unittest -v
 ```
 
+## Dashboard
+
+- **Overview** (`/dashboard`): run counts by status for the last 24 hours (each links to the filtered list),
+  recent failures, agents with online state, and the next scheduled runs.
+- **Runs**: filter by agent, script, status and date range (UTC); filters are kept across pages.
+- **Run detail**: stdout and stderr with line numbers, a wrap toggle, *jump to end*, and download as a text file.
+  Output is always shown escaped and downloaded as `text/plain` with `nosniff`, never rendered as HTML.
+- **Live updates**: the overview, runs list, agents list and an unfinished run's page refresh every 5 seconds
+  without a reload. This is plain polling of server-rendered fragments (no Livewire or WebSocket server);
+  it pauses while the tab is hidden or while keyboard focus is inside the updating area, and a run's page stops
+  polling once the run has finished.
+- **Accessibility**: skip link, visible keyboard focus, captioned tables, `aria-current` in the nav, status as text
+  (not colour only), and a polite screen-reader announcement when a live area changes.
+
+If pages look unstyled after pulling, rebuild the assets: `npm run build` (or keep `npm run dev` running).
+
 ## How scripts work
 
 A script's **key** (e.g. `backup.sh`) is a name, not a command or a path. The dashboard only stores the key;
