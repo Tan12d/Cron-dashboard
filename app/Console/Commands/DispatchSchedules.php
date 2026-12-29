@@ -5,7 +5,9 @@ namespace App\Console\Commands;
 use App\Models\Run;
 use App\Models\Schedule;
 use App\Support\Cron;
+use Carbon\CarbonInterface;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 
 class DispatchSchedules extends Command
 {
@@ -18,25 +20,44 @@ class DispatchSchedules extends Command
         $now = now();
         $created = 0;
 
-        $due = Schedule::where('enabled', true)
+        Schedule::where('enabled', true)
             ->whereNotNull('next_run_at')
             ->where('next_run_at', '<=', $now)
-            ->get();
-
-        foreach ($due as $schedule) {
-            $run = new Run;
-            $run->script_id = $schedule->script_id;
-            $run->schedule_id = $schedule->id;
-            $run->scheduled_for = $schedule->next_run_at;
-            $run->save();
-            $created++;
-
-            $schedule->next_run_at = Cron::nextRuns($schedule->cron_expression, $schedule->timezone, $now)[0] ?? null;
-            $schedule->save();
-        }
+            ->each(function (Schedule $schedule) use ($now, &$created) {
+                $created += (int) $this->dispatchOne($schedule, $now);
+            });
 
         $this->info("Dispatched {$created} run(s).");
 
         return self::SUCCESS;
+    }
+
+    /** Claim the schedule's current slot and queue one run for it. False if another dispatcher got there first. */
+    public function dispatchOne(Schedule $schedule, CarbonInterface $now): bool
+    {
+        $slot = $schedule->next_run_at;
+        $next = Cron::nextRuns($schedule->cron_expression, $schedule->timezone, $now)[0] ?? null;
+
+        return DB::transaction(function () use ($schedule, $slot, $next) {
+            // Only the dispatcher that still sees the old slot moves it; a concurrent one updates 0 rows.
+            $claimed = Schedule::whereKey($schedule->id)
+                ->where('enabled', true)
+                ->where('next_run_at', $slot)
+                ->update(['next_run_at' => $next, 'updated_at' => now()]);
+
+            if ($claimed !== 1) {
+                return false;
+            }
+
+            // unique(schedule_id, scheduled_for) is the backstop: a slot can never get two runs.
+            return Run::insertOrIgnore([
+                'script_id' => $schedule->script_id,
+                'schedule_id' => $schedule->id,
+                'scheduled_for' => $slot,
+                'status' => 'pending',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]) === 1;
+        });
     }
 }

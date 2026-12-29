@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Console\Commands\DispatchSchedules;
 use App\Models\Run;
 use App\Models\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -44,6 +45,53 @@ class DispatchSchedulesTest extends TestCase
 
         $this->assertSame(0, Run::count());
         $this->assertSame('2027-01-10 02:00:00', $schedule->fresh()->next_run_at->format('Y-m-d H:i:s'));
+    }
+
+    public function test_running_dispatch_twice_adds_one_run(): void
+    {
+        $this->travelTo(Carbon::parse('2027-01-10 02:00:30', 'UTC'));
+        $this->scheduleDueAt('2027-01-10 02:00:00');
+
+        $this->artisan('schedules:dispatch');
+        $this->artisan('schedules:dispatch');
+
+        $this->assertSame(1, Run::count());
+    }
+
+    public function test_two_dispatchers_holding_the_same_schedule_add_one_run(): void
+    {
+        $this->travelTo(Carbon::parse('2027-01-10 02:00:30', 'UTC'));
+        $schedule = $this->scheduleDueAt('2027-01-10 02:00:00');
+        $copyA = Schedule::find($schedule->id);
+        $copyB = Schedule::find($schedule->id); // both loaded before either dispatched
+        $command = app(DispatchSchedules::class);
+
+        $this->assertTrue($command->dispatchOne($copyA, now()));
+        $this->assertFalse($command->dispatchOne($copyB, now()));
+        $this->assertSame(1, Run::count());
+    }
+
+    public function test_existing_run_for_the_slot_is_not_duplicated(): void
+    {
+        $this->travelTo(Carbon::parse('2027-01-10 02:00:30', 'UTC'));
+        $schedule = $this->scheduleDueAt('2027-01-10 02:00:00');
+        Run::factory()->create(['script_id' => $schedule->script_id, 'schedule_id' => $schedule->id,
+            'scheduled_for' => Carbon::parse('2027-01-10 02:00:00', 'UTC')]);
+
+        $this->artisan('schedules:dispatch')->assertSuccessful();
+
+        $this->assertSame(1, Run::count());
+        $this->assertSame('2027-01-11 02:00:00', $schedule->fresh()->next_run_at->format('Y-m-d H:i:s'));
+    }
+
+    public function test_disabled_schedule_is_skipped(): void
+    {
+        $this->travelTo(Carbon::parse('2027-01-10 02:00:30', 'UTC'));
+        $this->scheduleDueAt('2027-01-10 02:00:00', ['enabled' => false]);
+
+        $this->artisan('schedules:dispatch');
+
+        $this->assertSame(0, Run::count());
     }
 
     public function test_next_run_respects_the_schedule_timezone(): void
