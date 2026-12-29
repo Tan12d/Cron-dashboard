@@ -6,7 +6,7 @@
     <div class="py-12 max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-4">
         <div class="bg-white shadow sm:rounded-lg p-6 grid grid-cols-2 gap-4 text-sm">
             <div><span class="text-gray-500">Status</span><br>
-                <span class="px-2 py-1 rounded {{ \App\Models\Run::STATUS_COLOURS[$run->status] ?? '' }}">{{ $run->status }}</span></div>
+                <x-status-badge :status="$run->status" /></div>
             <div><span class="text-gray-500">Agent</span><br>{{ $run->script->agent->name }}</div>
             <div><span class="text-gray-500">Scheduled for (UTC)</span><br>{{ $run->scheduled_for ?? 'Manual run' }}</div>
             <div><span class="text-gray-500">Exit code</span><br>{{ $run->exit_code ?? '—' }}</div>

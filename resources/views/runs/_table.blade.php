@@ -15,7 +15,7 @@
             <td class="p-3">{{ $run->script->name }}</td>
             <td class="p-3">{{ $run->script->agent->name }}</td>
             <td class="p-3">
-                <span class="px-2 py-1 rounded text-sm {{ \App\Models\Run::STATUS_COLOURS[$run->status] ?? '' }}">{{ $run->status }}</span>
+                <x-status-badge :status="$run->status" />
             </td>
             <td class="p-3 text-sm">{{ $run->started_at?->diffForHumans() ?? '—' }}</td>
             <td class="p-3 text-sm">{{ $run->duration_ms !== null ? number_format($run->duration_ms / 1000, 1).'s' : '—' }}</td>
