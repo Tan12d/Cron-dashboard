@@ -2,24 +2,49 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Controllers\Controller;
 use App\Models\Run;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 
 class RunController extends Controller
 {
-    public function index(Request $request) 
+    public function index(Request $request)
     {
-        $runs = Run::whereHas('script.agent', fn ($q) => $q->where('user_id', $request->user()->id))
+        $user = $request->user();
+
+        $filters = $request->validate([
+            'agent' => ['nullable', 'integer'],
+            'script' => ['nullable', 'integer'],
+            'status' => ['nullable', Rule::in(array_keys(Run::STATUS_COLOURS))],
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
+        ]);
+
+        // Always scoped to the user's own runs; a foreign agent or script id just matches nothing.
+        $runs = Run::whereHas('script.agent', fn ($q) => $q->where('user_id', $user->id))
+            ->when($filters['agent'] ?? null, fn ($q, $id) => $q->whereHas('script', fn ($s) => $s->where('agent_id', $id)))
+            ->when($filters['script'] ?? null, fn ($q, $id) => $q->where('script_id', $id))
+            ->when($filters['status'] ?? null, fn ($q, $status) => $q->where('status', $status))
+            ->when($filters['from'] ?? null, fn ($q, $d) => $q->where('created_at', '>=', Carbon::parse($d, 'UTC')->startOfDay()))
+            ->when($filters['to'] ?? null, fn ($q, $d) => $q->where('created_at', '<', Carbon::parse($d, 'UTC')->addDay()->startOfDay()))
             ->with('script.agent')
             ->latest()
-            ->paginate(25);
+            ->latest('id')
+            ->paginate(25)
+            ->withQueryString();
 
-        return view('runs.index', compact('runs'));
+        return view('runs.index', [
+            'runs' => $runs,
+            'filters' => $filters,
+            'agents' => $user->agents()->orderBy('name')->get(['id', 'name']),
+            'scripts' => $user->scripts()->orderBy('scripts.name')->get(['scripts.id', 'scripts.name']),
+            'statuses' => array_keys(Run::STATUS_COLOURS),
+        ]);
     }
 
-    public function show(Run $run) 
+    public function show(Run $run)
     {
         Gate::authorize('view', $run);
         $run->load('script.agent', 'schedule');
