@@ -1,0 +1,59 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Run;
+use App\Models\Schedule;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Tests\TestCase;
+
+class DispatchSchedulesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function scheduleDueAt(string $utc, array $attrs = []): Schedule
+    {
+        $schedule = Schedule::factory()->create($attrs + ['cron_expression' => '0 2 * * *', 'timezone' => 'UTC']);
+        $schedule->forceFill(['next_run_at' => Carbon::parse($utc, 'UTC')])->save();
+
+        return $schedule;
+    }
+
+    public function test_due_schedule_creates_pending_run_and_advances(): void
+    {
+        $this->travelTo(Carbon::parse('2027-01-10 02:00:30', 'UTC'));
+        $schedule = $this->scheduleDueAt('2027-01-10 02:00:00');
+
+        $this->artisan('schedules:dispatch')->assertSuccessful();
+
+        $run = Run::sole();
+        $this->assertSame('pending', $run->fresh()->status);
+        $this->assertSame($schedule->id, $run->schedule_id);
+        $this->assertSame($schedule->script_id, $run->script_id);
+        $this->assertSame('2027-01-10 02:00:00', $run->scheduled_for->format('Y-m-d H:i:s'));
+        $this->assertSame('2027-01-11 02:00:00', $schedule->fresh()->next_run_at->format('Y-m-d H:i:s'));
+    }
+
+    public function test_schedule_not_yet_due_is_left_alone(): void
+    {
+        $this->travelTo(Carbon::parse('2027-01-10 01:59:00', 'UTC'));
+        $schedule = $this->scheduleDueAt('2027-01-10 02:00:00');
+
+        $this->artisan('schedules:dispatch')->assertSuccessful();
+
+        $this->assertSame(0, Run::count());
+        $this->assertSame('2027-01-10 02:00:00', $schedule->fresh()->next_run_at->format('Y-m-d H:i:s'));
+    }
+
+    public function test_next_run_respects_the_schedule_timezone(): void
+    {
+        // 02:00 in Kolkata is 20:30 UTC the day before
+        $this->travelTo(Carbon::parse('2027-01-09 20:30:10', 'UTC'));
+        $schedule = $this->scheduleDueAt('2027-01-09 20:30:00', ['timezone' => 'Asia/Kolkata']);
+
+        $this->artisan('schedules:dispatch');
+
+        $this->assertSame('2027-01-10 20:30:00', $schedule->fresh()->next_run_at->format('Y-m-d H:i:s'));
+    }
+}
