@@ -52,4 +52,12 @@ class HardeningTest extends TestCase
         $this->actingAs(User::factory()->create())->patch("/agents/{$agent->id}/rotate")->assertForbidden();
         $this->assertSame(hash('sha256', 'old'), $agent->fresh()->token_hash);
     }
+
+    public function test_web_pages_send_security_headers(): void
+    {
+        $this->get('/login')->assertOk()
+            ->assertHeader('X-Frame-Options', 'DENY')
+            ->assertHeader('X-Content-Type-Options', 'nosniff')
+            ->assertHeader('Referrer-Policy', 'same-origin');
+    }
 }
