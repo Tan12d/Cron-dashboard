@@ -3,9 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\Agent;
+use App\Models\AlertRule;
 use App\Models\Run;
 use App\Models\Script;
+use App\Notifications\Alert;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 class ExpireRunsTest extends TestCase
@@ -62,5 +65,34 @@ class ExpireRunsTest extends TestCase
             ->assertStatus(409);
 
         $this->assertSame('timeout', $run->fresh()->status);
+    }
+
+    public function test_pending_run_not_picked_up_in_time_is_missed_and_alerts(): void
+    {
+        Notification::fake();
+        $old = Run::factory()->create(['status' => 'pending', 'started_at' => null, 'finished_at' => null, 'stderr' => null]);
+        $old->forceFill(['created_at' => now()->subSeconds(301)])->save();
+        $fresh = Run::factory()->create(['status' => 'pending', 'script_id' => $old->script_id, 'started_at' => null, 'finished_at' => null]);
+        AlertRule::create(['script_id' => $old->script_id, 'channel' => 'mail', 'on_fail' => false, 'on_missed' => true]);
+
+        $this->artisan('runs:expire')->expectsOutputToContain('marked 1 missed')->assertSuccessful();
+
+        $this->assertSame('missed', $old->fresh()->status);
+        $this->assertStringContainsString('not picked up', $old->fresh()->stderr);
+        $this->assertSame('pending', $fresh->fresh()->status);
+        Notification::assertSentToTimes($old->script->agent->user, Alert::class, 1);
+    }
+
+    public function test_missed_run_cannot_be_claimed_or_reported_later(): void
+    {
+        $agent = Agent::factory()->create(['token_hash' => hash('sha256', 'abc')]);
+        $script = Script::factory()->create(['agent_id' => $agent->id]);
+        $run = Run::factory()->create(['script_id' => $script->id, 'status' => 'pending', 'started_at' => null, 'finished_at' => null]);
+        $run->forceFill(['created_at' => now()->subHour()])->save();
+
+        $this->artisan('runs:expire');
+
+        $this->withToken('abc')->getJson('/api/agent/jobs')->assertJson(['jobs' => []]);
+        $this->withToken('abc')->postJson('/api/agent/runs', ['run_id' => $run->id, 'status' => 'success'])->assertStatus(409);
     }
 }
