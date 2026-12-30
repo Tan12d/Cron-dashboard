@@ -55,6 +55,8 @@ def load_config(path):
 
 def resolve_script(cfg, script_key):
     """Return the local path for a key, or None if the key is not allowlisted or the file is gone."""
+    if not isinstance(script_key, str):  # the server's JSON is not trusted to be well-formed
+        return None
     path = cfg["scripts"].get(script_key)
     return path if path and os.path.isfile(path) else None
 

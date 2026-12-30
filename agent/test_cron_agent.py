@@ -104,12 +104,23 @@ class AllowlistTest(unittest.TestCase):
         self.assertEqual(os.path.abspath(self.script), cron_agent.resolve_script(self.cfg, "hello.py"))
 
     def test_unknown_key_and_path_tricks_are_refused(self):
-        for key in ["nope.sh", "../hello.py", self.script, "hello.py ", "HELLO.PY"]:
+        tricks = ["nope.sh", "../hello.py", "./hello.py", "hello.py/", "hello.py\x00", "hello.py\n", self.script,
+                  "hello.py ", "HELLO.PY", "\uff48ello.py", "", "*", "hello.*", os.path.dirname(self.script)]
+        for key in tricks:
             self.assertIsNone(cron_agent.resolve_script(self.cfg, key), key)
 
     def test_relative_path_is_relative_to_config_file(self):
         cfg = cron_agent.load_config(write_config(self.dir.name, scripts={"hello.py": "hello.py"}))
         self.assertEqual(os.path.abspath(self.script), cron_agent.resolve_script(cfg, "hello.py"))
+
+    def test_folder_in_allowlist_is_refused(self):
+        cfg = cron_agent.load_config(write_config(self.dir.name, scripts={"dir": self.dir.name}))
+        self.assertIsNone(cron_agent.resolve_script(cfg, "dir"))
+
+    def test_non_string_key_from_server_is_refused(self):
+        for key in [None, 1, ["hello.py"], {"hello.py": 1}]:
+            result = cron_agent.run_job(self.cfg, {"run_id": 1, "script_key": key, "timeout": 5})
+            self.assertEqual("failed", result["status"], key)
 
     def test_missing_file_is_refused(self):
         os.remove(self.script)

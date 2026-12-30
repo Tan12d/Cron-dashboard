@@ -77,7 +77,7 @@ class ScriptController extends Controller
             'agent_id' => ['required', Rule::exists('agents', 'id')->where('user_id', $request->user()->id)],
             'name' => 'required|string|max:100',
             // a file name only: no slashes, spaces or ; — the agent maps it to its own allowlist
-            'script_key' => ['required', 'regex:/\A[A-Za-z0-9._-]{1,100}\z/',
+            'script_key' => ['required', 'regex:/\A[A-Za-z0-9._-]{1,100}\z/', 'not_regex:/\A\.+\z/', // not "." or ".."
                 Rule::unique('scripts')->where('agent_id', $request->agent_id)->ignore($script?->id)],
             'timeout' => 'required|integer|min:1|max:86400',
         ]);

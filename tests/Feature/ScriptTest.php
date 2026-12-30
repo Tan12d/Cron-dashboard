@@ -31,7 +31,10 @@ class ScriptTest extends TestCase
     {
         $agent = Agent::factory()->create();
 
-        foreach (['../etc/passwd', '/bin/sh', 'backup.sh; rm -rf /'] as $key) 
+        $tricks = ['../etc/passwd', '/bin/sh', 'backup.sh; rm -rf /', '..', '.', 'C:\\Windows\\x.bat',
+            'back up.sh', 'bäckup.sh', '$(whoami).sh', 'a|b', str_repeat('a', 101), ['backup.sh']];
+        // (a trailing \n or \0 is trimmed by Laravel before validation, so it ends up harmless)
+        foreach ($tricks as $key) 
         {
             $this->post_script($agent->user, ['agent_id' => $agent->id, 'script_key' => $key])
                 ->assertSessionHasErrors('script_key');
