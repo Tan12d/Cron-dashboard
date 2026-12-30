@@ -3,12 +3,13 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 
 class Run extends Model
 {
     /** @use HasFactory<\Database\Factories\RunFactory> */
-    use HasFactory;
+    use HasFactory, MassPrunable;
 
     public const STATUS_COLOURS = [
         'pending' => 'bg-gray-100 text-gray-700',
@@ -26,6 +27,13 @@ class Run extends Model
             'started_at' => 'datetime',
             'finished_at' => 'datetime'
         ];
+    }
+
+    /** Old finished runs; pending and running ones are never pruned. */
+    public function prunable()
+    {
+        return static::where('created_at', '<', now()->subDays(config('cron.run_retention_days')))
+            ->whereNotIn('status', ['pending', 'running']);
     }
 
     public function isFinished(): bool

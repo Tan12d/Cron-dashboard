@@ -17,5 +17,8 @@ class SchedulerRegistrationTest extends TestCase
             $this->assertSame('* * * * *', $events[$command]->expression);
             $this->assertTrue($events[$command]->withoutOverlapping);
         }
+
+        $this->assertTrue($events->has('model:prune'), 'model:prune is not scheduled');
+        $this->assertSame('0 0 * * *', $events['model:prune']->expression);
     }
 }
