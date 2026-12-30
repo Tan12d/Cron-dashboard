@@ -31,12 +31,26 @@ class AgentController extends Controller
             'name' => 'required|string|max:100'
         ]);
 
-        $token = Str::random(40);
         $agent = $request->user()->agents()->make($data);
+
+        return redirect()->route('agents.index')->with('token', self::newToken($agent));
+    }
+
+    /** New token, shown once; the old one stops working at once. */
+    public function rotate(Agent $agent)
+    {
+        Gate::authorize('update', $agent);
+
+        return redirect()->route('agents.index')->with('token', self::newToken($agent));
+    }
+
+    private static function newToken(Agent $agent): string
+    {
+        $token = Str::random(40);
         $agent->token_hash = hash('sha256', $token); // only the hash is stored
         $agent->save();
 
-        return redirect()->route('agents.index')->with('token', $token);
+        return $token;
     }
 
     public function destroy(Agent $agent) 

@@ -15,6 +15,11 @@
             </td>
             <td class="p-3 flex gap-2 justify-end">
                 @unless ($agent->revoked_at)
+                    <form method="POST" action="{{ route('agents.rotate', $agent) }}"
+                          onsubmit="return confirm('Make a new token? The old one stops working now, so update the agent\'s config.')">
+                        @csrf @method('PATCH')
+                        <x-secondary-button type="submit">Rotate token</x-secondary-button>
+                    </form>
                     <form method="POST" action="{{ route('agents.revoke', $agent) }}">
                         @csrf @method('PATCH')
                         <x-secondary-button type="submit">Revoke</x-secondary-button>

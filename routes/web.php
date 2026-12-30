@@ -21,6 +21,7 @@ Route::middleware('auth')->group(function () {
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
     Route::resource('agents', AgentController::class)->only(['index', 'create', 'store', 'destroy']);
     Route::patch('agents/{agent}/revoke', [AgentController::class, 'revoke'])->name('agents.revoke');
+    Route::patch('agents/{agent}/rotate', [AgentController::class, 'rotate'])->name('agents.rotate');
     Route::resource('scripts', ScriptController::class)->except('show');
     Route::resource('schedules', ScheduleController::class)->except('show');
     Route::resource('alert-rules', AlertRuleController::class)->except('show');
