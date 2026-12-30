@@ -117,7 +117,7 @@ Revoke an agent to stop it without deleting its history.
 
 Cron expressions are evaluated in the schedule's own timezone; all times are stored in UTC.
 
-Schedules fire through Laravel's scheduler, which runs two commands every minute:
+Schedules fire through Laravel's scheduler, which runs three commands every minute:
 
 - `schedules:dispatch` turns each due schedule into one pending run and moves `next_run_at` to the next slot.
   Each slot is claimed atomically, so running it twice (or on two machines) never creates a duplicate.
@@ -126,6 +126,8 @@ Schedules fire through Laravel's scheduler, which runs two commands every minute
   (02:30) runs at 03:30.
 - `runs:expire` marks a run still `running` after its script's timeout + 2 minutes as `timeout`
   (the agent died or lost its connection). A late report for it is rejected.
+  It also marks a `pending` run that no agent picked up within 5 minutes as `missed`.
+- `agents:check` alerts when an agent goes silent (see Alerts).
 
 Start the scheduler:
 
@@ -137,3 +139,17 @@ Start the scheduler:
 
 The agent sends a heartbeat from its own thread, so it stays online during long jobs, and runs up to
 `max_parallel` jobs at once (default 2).
+
+## Alerts
+
+Add rules under **Alerts**: one per script and channel, notifying on failure/timeout, on a missed run, or both.
+
+- **Email** goes to your account address. Configure `MAIL_*` in `.env`; the default `MAIL_MAILER=log`
+  only writes mails to `storage/logs/laravel.log`.
+- **Slack** posts to one incoming webhook: set `SLACK_ALERT_WEBHOOK_URL` in `.env`
+  (Slack → Apps → Incoming Webhooks). Script output is escaped, so it can't ping `@channel`.
+- **No spam:** a rule alerts on the first bad run of a streak only, then sends one "recovered" notice
+  on the next success.
+- **Silent agents:** a non-revoked agent unseen for 5 minutes alerts once by email (and Slack, if the webhook is set),
+  and again when it is back. Agents that never connected are ignored.
+- Alerts are sent right away, not queued. A failing mail server or webhook is logged and never breaks the agent API.
