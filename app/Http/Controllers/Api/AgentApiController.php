@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Run;
+use App\Support\Alerts;
 use Illuminate\Http\Request;
 
 class AgentApiController extends Controller
@@ -71,6 +72,8 @@ class AgentApiController extends Controller
         abort_if($updated === 0, 409, 'Run is not running.');
 
         $agent->forceFill(['last_seen_at' => now()])->save();
+
+        Alerts::runFinished($run->fresh());
 
         return response()->noContent();
     }
