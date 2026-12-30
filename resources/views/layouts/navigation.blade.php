@@ -19,6 +19,7 @@
                     <x-nav-link :href="url('/scripts')" :active="request()->is('scripts*')">Scripts</x-nav-link>
                     <x-nav-link :href="url('/schedules')" :active="request()->is('schedules*')">Schedules</x-nav-link>
                     <x-nav-link :href="url('/runs')" :active="request()->is('runs*')">Runs</x-nav-link>
+                    <x-nav-link :href="url('/alert-rules')" :active="request()->is('alert-rules*')">Alerts</x-nav-link>
                 </div>
             </div>
 
@@ -78,6 +79,7 @@
             <x-responsive-nav-link :href="url('/scripts')" :active="request()->is('scripts*')">Scripts</x-responsive-nav-link>
             <x-responsive-nav-link :href="url('/schedules')" :active="request()->is('schedules*')">Schedules</x-responsive-nav-link>
             <x-responsive-nav-link :href="url('/runs')" :active="request()->is('runs*')">Runs</x-responsive-nav-link>
+            <x-responsive-nav-link :href="url('/alert-rules')" :active="request()->is('alert-rules*')">Alerts</x-responsive-nav-link>
         </div>
 
         <!-- Responsive Settings Options -->
