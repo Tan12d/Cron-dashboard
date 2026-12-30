@@ -9,6 +9,7 @@ use App\Models\Script;
 use App\Notifications\Alert;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
@@ -95,5 +96,48 @@ class RunAlertTest extends TestCase
         $this->report('failed')->assertNoContent();
 
         Exceptions::assertReported(fn (\RuntimeException $e) => $e->getMessage() === 'smtp down');
+    }
+
+    public function test_failed_run_posts_to_slack(): void
+    {
+        Notification::swap(new \Illuminate\Notifications\ChannelManager(app())); // real sending, fake HTTP
+        Http::fake();
+        config(['services.slack.alert_webhook_url' => 'https://hooks.slack.test/abc']);
+        AlertRule::create(['script_id' => $this->script->id, 'channel' => 'slack']);
+
+        $this->report('failed', ['stderr' => 'boom <!channel> & more'])->assertNoContent();
+
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($req) => $req->url() === 'https://hooks.slack.test/abc'
+            && str_contains($req['text'], '*[Cron] Nightly backup failed*')
+            && str_contains($req['text'], 'boom &lt;!channel&gt; &amp; more')
+            && ! str_contains($req['text'], '<!channel>'));
+    }
+
+    public function test_slack_error_does_not_break_the_report(): void
+    {
+        Notification::swap(new \Illuminate\Notifications\ChannelManager(app())); // real sending, fake HTTP
+        Exceptions::fake();
+        Http::fake(['*' => Http::response('no_service', 404)]);
+        config(['services.slack.alert_webhook_url' => 'https://hooks.slack.test/abc']);
+        AlertRule::create(['script_id' => $this->script->id, 'channel' => 'slack']);
+
+        $this->report('failed')->assertNoContent();
+
+        Exceptions::assertReported(\Illuminate\Http\Client\RequestException::class);
+    }
+
+    public function test_missing_webhook_url_is_reported_not_fatal(): void
+    {
+        Notification::swap(new \Illuminate\Notifications\ChannelManager(app())); // real sending, fake HTTP
+        Exceptions::fake();
+        Http::fake();
+        config(['services.slack.alert_webhook_url' => null]);
+        AlertRule::create(['script_id' => $this->script->id, 'channel' => 'slack']);
+
+        $this->report('failed')->assertNoContent();
+
+        Http::assertNothingSent();
+        Exceptions::assertReported(fn (\RuntimeException $e) => str_contains($e->getMessage(), 'SLACK_ALERT_WEBHOOK_URL'));
     }
 }
