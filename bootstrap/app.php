@@ -17,6 +17,8 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias(['agent' => AuthenticateAgent::class]);
         $middleware->web(append: [SecurityHeaders::class]);
+        // HTTPS is ended by a reverse proxy on this machine (see README); trust only that, never remote X-Forwarded-*.
+        $middleware->trustProxies(at: ['127.0.0.1', '::1']);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

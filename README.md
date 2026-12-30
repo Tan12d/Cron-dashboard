@@ -110,8 +110,11 @@ Agent API (all need `Authorization: Bearer <token>`; a wrong or revoked token ge
 
 ## Agent tokens
 
-Creating an agent shows its token **once**. Only a SHA-256 hash is stored. Lost it? Delete the agent and create a new one.
-Revoke an agent to stop it without deleting its history.
+Creating an agent shows its token **once**. Only a SHA-256 hash is stored.
+**Rotate token** makes a new one (shown once) and the old one stops working at once: paste the new token into that
+machine's `config.json` and restart the agent. Revoke an agent to stop it without deleting its history.
+
+The agent API is rate-limited to 120 requests a minute per token and 300 per IP (an agent needs about 4); more gets `429`.
 
 ## Schedules
 
@@ -153,3 +156,73 @@ Add rules under **Alerts**: one per script and channel, notifying on failure/tim
 - **Silent agents:** a non-revoked agent unseen for 5 minutes alerts once by email (and Slack, if the webhook is set),
   and again when it is back. Agents that never connected are ignored.
 - Alerts are sent right away, not queued. A failing mail server or webhook is logged and never breaks the agent API.
+
+## Run history retention
+
+Finished runs and their output older than `RUN_RETENTION_DAYS` (default 30) are deleted every night by
+`model:prune` (part of the scheduler). Pending and running runs are never deleted.
+
+## Production install (HTTPS)
+
+On the server that hosts the dashboard:
+
+```bash
+git clone https://github.com/Tan12d/Cron-dashboard.git && cd Cron-dashboard
+composer install --no-dev --optimize-autoloader
+npm ci && npm run build
+cp .env.example .env && php artisan key:generate
+```
+
+In `.env` set `APP_ENV=production`, **`APP_DEBUG=false`** (debug pages leak secrets), `APP_URL=https://your.host`,
+`APP_NAME="Cron Dashboard"`, the `DB_*` values, and `MAIL_*` / `SLACK_ALERT_WEBHOOK_URL` for alerts. Then:
+
+```bash
+php artisan migrate --force
+php artisan config:cache && php artisan route:cache && php artisan view:cache
+```
+
+Serve it over HTTPS. The simplest is [Caddy](https://caddyserver.com) on the same machine, which gets a certificate
+by itself. Run `php artisan serve --host=127.0.0.1 --port=8000` (or PHP-FPM) and use this Caddyfile:
+
+```
+your.host {
+    reverse_proxy 127.0.0.1:8000
+}
+```
+
+The app trusts `X-Forwarded-*` headers only from a proxy on the same machine (127.0.0.1), so links in alert mails
+are `https://` and rate limits see the real client IP. Start the scheduler as described under **Schedules**.
+Register your account right away: only the first user can sign up.
+
+## Installing the agent on another machine
+
+1. Install Python 3.9+ on that machine. Nothing else is needed.
+2. Copy `agent/cron_agent.py` and `agent/config.example.json` into a folder, e.g. `C:\cron-agent` or `/opt/cron-agent`.
+3. In the dashboard, create an agent for this machine and copy its token.
+4. Rename the config to `config.json`, set `"server": "https://your.host"` and the token, and list the scripts
+   this machine may run. Only the machine's owner should be able to read this file (it holds the token).
+   Use `https://`: the agent checks the certificate, so the token is never sent in the clear.
+5. Test it in a terminal: `python cron_agent.py config.json`. Within ~30 s the agent shows **Online**.
+   Add a script with one of your keys in the dashboard and click **Run now**.
+6. Keep it running:
+   - **Windows** (starts at logon, no window):
+     ```powershell
+     schtasks /Create /TN CronAgent /SC ONLOGON /TR "pythonw C:\cron-agent\cron_agent.py C:\cron-agent\config.json"
+     ```
+   - **Linux** (systemd), `/etc/systemd/system/cron-agent.service`:
+     ```ini
+     [Unit]
+     Description=Cron Dashboard agent
+     After=network-online.target
+
+     [Service]
+     ExecStart=/usr/bin/python3 /opt/cron-agent/cron_agent.py /opt/cron-agent/config.json
+     Restart=always
+     User=youruser
+
+     [Install]
+     WantedBy=multi-user.target
+     ```
+     then `sudo systemctl enable --now cron-agent`.
+
+If the agent logs `token rejected`, the token was rotated or revoked: paste a fresh one and restart it.
