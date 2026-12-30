@@ -140,4 +140,37 @@ class RunAlertTest extends TestCase
         Http::assertNothingSent();
         Exceptions::assertReported(fn (\RuntimeException $e) => str_contains($e->getMessage(), 'SLACK_ALERT_WEBHOOK_URL'));
     }
+
+    public function test_repeat_failures_alert_once_then_recovery_once(): void
+    {
+        AlertRule::create(['script_id' => $this->script->id, 'channel' => 'mail']);
+        $owner = $this->script->agent->user;
+
+        $this->report('failed');
+        $this->report('timeout');
+        $this->report('failed');
+        Notification::assertSentToTimes($owner, Alert::class, 1);
+
+        $this->report('success');
+        $this->report('success');
+        Notification::assertSentToTimes($owner, Alert::class, 2);
+        Notification::assertSentTo($owner, Alert::class, fn (Alert $a) => $a->subject === '[Cron] Nightly backup recovered');
+
+        $this->report('failed'); // new streak
+        Notification::assertSentToTimes($owner, Alert::class, 3);
+    }
+
+    public function test_streak_is_judged_per_rule(): void
+    {
+        // Missed-only rule: an earlier failure it never heard about must not swallow the missed alert.
+        AlertRule::create(['script_id' => $this->script->id, 'channel' => 'mail', 'on_fail' => false, 'on_missed' => true]);
+        $this->report('failed');
+        Notification::assertNothingSent();
+
+        $missed = Run::factory()->create(['script_id' => $this->script->id, 'status' => 'pending', 'started_at' => null, 'finished_at' => null]);
+        $missed->forceFill(['created_at' => now()->subHour()])->save();
+        $this->artisan('runs:expire');
+
+        Notification::assertSentToTimes($this->script->agent->user, Alert::class, 1);
+    }
 }
